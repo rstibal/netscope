@@ -569,6 +569,16 @@ one empty pixel row between the two colours as in the lanes, and Talkers'
 meters lost their rounded ends. Don't round a bar's data end, whatever a
 chart guideline says.
 
+**History's per-host queries read a covering index (1.54.1).**
+`usage_pairs_host_day` is (host, day, iface, bytes_in, bytes_out, packets).
+By host, the range's host count and New hosts group or join on host; with an
+index on host alone SQLite walked it and fetched every table row, the whole
+history even for 7 days, and a range switch took 10-15 s on a month of
+Rob's rows. A second (day, host, ...) index bought nothing more and cost
+twice the space. A History query that groups by host and reads a column
+not in the index brings the slowness back: add the column, and
+`tests/unit/test_history_speed.py` checks the plans.
+
 **History's charts start at the first recorded day (1.51.1).**
 `HistoryStore._shown_days()` is the range cut to begin no earlier than the
 first day in `usage` (for one adapter, its own first day); `daily` and

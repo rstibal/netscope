@@ -1228,6 +1228,13 @@ names.
 
 ## Version history
 
+**1.54.1** — **History's 7d/30d/90d switch is quick again.** By host, the
+range's host count and New hosts went through every hourly host record
+NetScope had kept, even for 7 days, so on a month of history a switch took
+10-15 seconds. They now read an index that holds what they need: under half
+a second. The first start after upgrading builds it (a second or two), and
+the history file grows by about a sixth.
+
 **1.54.0** — **Flows shows who talks to whom.** A band used to be as thick as
 its bytes, so the browser filled most of the view and only a dozen hosts fit
 before the rest became "N other hosts". Each pair is now a thin string, 1 to

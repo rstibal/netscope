@@ -50,6 +50,19 @@ MAX_PENDING_ALERTS = 5000
 # how much of the day NetScope ran was never going to read 100%.
 SCHEMA_VERSION = 4
 
+# By host, the range's host count and New hosts group or join on host across
+# a range of days. With an index on host alone, SQLite walked it and fetched
+# every row of the table, the whole history even for 7 days: 10-15 s to
+# switch History's range on a month of a real machine's rows. Carrying the
+# columns those queries read makes the index enough on its own (1.54.1).
+# Run after _migrate(), not in SCHEMA: a pre-1.41 usage_pairs has no iface
+# until the migration rebuilds it.
+PAIRS_INDEX = """
+DROP INDEX IF EXISTS usage_pairs_host;
+CREATE INDEX IF NOT EXISTS usage_pairs_host_day ON usage_pairs(
+    host, day, iface, bytes_in, bytes_out, packets);
+"""
+
 SCHEMA = """
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
@@ -80,7 +93,6 @@ CREATE TABLE IF NOT EXISTS usage_pairs (
     packets   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, hour, process, host, iface)
 );
-CREATE INDEX IF NOT EXISTS usage_pairs_host ON usage_pairs(host);
 CREATE INDEX IF NOT EXISTS usage_pairs_day ON usage_pairs(day);
 
 CREATE TABLE IF NOT EXISTS processes (
@@ -351,6 +363,7 @@ class HistoryStore:
                     self._db.execute("ALTER TABLE alerts ADD COLUMN pile TEXT")
                 self._db.commit()
                 self._migrate()
+                self._db.executescript(PAIRS_INDEX)
                 # Cache what we already know, so first-seen checks are a set
                 # lookup on the hot path rather than a query per packet.
                 self._known_procs = {r[0] for r in
