@@ -664,6 +664,17 @@ which would put the new-program rule in baseline mode all session, so
 late arrivals are left out so the rule has something to fire on.
 `test_demo_isolation.py` runs a demo against an empty `LOCALAPPDATA`.
 
+**`C:\NetScope` is locked to administrators (2026-12-14).** The logon task
+starts `NetScopeTray.exe` from there elevated, with no prompt, at every
+sign-in. The folder had inherited `Authenticated Users: Modify` from `C:\`,
+so anything running as Rob without admin could swap the .exe and be started
+elevated at the next sign-in, which is the hole `user_writable_task_paths()`
+warns about. At his choice it was locked (WinScope's `C:\WinScope` too):
+inheritance removed, Administrators and SYSTEM full control, Users read and
+execute, owner set to Administrators (an owner can always rewrite the
+permissions). Copying a new build in needs an elevated step; stop NetScope
+first. Don't loosen this to make updates easier.
+
 ## Environment
 
 Needs Npcap and administrator rights to capture. `cryptography` is optional
