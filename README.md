@@ -1228,6 +1228,11 @@ names.
 
 ## Version history
 
+**1.54.2** — **The dashboard's tab has an icon:** the tray icon's waveform on
+its dark tile, so a NetScope tab is easy to find among others. The Flows
+button's tooltip now describes the 1.54 view (a string for each pair that
+talked) instead of the old bands.
+
 **1.54.1** — **History's 7d/30d/90d switch is quick again.** By host, the
 range's host count and New hosts went through every hourly host record
 NetScope had kept, even for 7 days, so on a month of history a switch took

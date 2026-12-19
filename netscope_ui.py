@@ -7,6 +7,9 @@ PAGE_HTML = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NetScope</title>
+<!-- The tray icon, as a tab icon: the wordmark's waveform on a rounded tile,
+     in the tray's running colours. Inline, so the page needs no other file. -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='0.5' y='0.5' width='23' height='23' rx='5' fill='%23161b22'/%3E%3Cpath d='M3 12h4l3-8 4 16 3-8h4' fill='none' stroke='%234da3ff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#0e1116; --panel:#151a21; --panel2:#1b222b; --line:#242c37;
@@ -805,7 +808,7 @@ back through the table while the capture continues."><input type="checkbox"
     <button id="vTime" class="btn-sm" aria-pressed="false"
             title="One lane per program or host against time: what runs when, and what checks in on a schedule">Timeline</button>
     <button id="vFlow" class="btn-sm" aria-pressed="false"
-            title="Programs on the left, hosts on the right, joined by bands as thick as the bytes between them: where the traffic is going">Flows</button>
+            title="Programs on the left, hosts on the right, joined by a string for each pair that talked: which program talks to which host">Flows</button>
     <button id="vBal" class="btn-sm" aria-pressed="false"
             title="One row per program or host, bytes sent on the left and received on the right, the biggest sender first: what is uploading">Balance</button>
     <button id="vKind" class="btn-sm" aria-pressed="false"
