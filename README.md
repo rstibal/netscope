@@ -693,13 +693,22 @@ build detached anyway:
 Start-Process -WindowStyle Hidden "C:\NetScope\NetScope.exe" -ArgumentList "--tray"
 ```
 
-Tray mode puts NetScope in the notification area. The icon
-shows state at a glance — blue idle, amber when a warning is outstanding, red
-for a high-severity alert, grey when capture is paused — and its tooltip carries
-the live rate, packet count and alert total. Right-click for open dashboard,
-pause/resume, show console, and quit.
+Tray mode puts NetScope in the notification area. The icon is blue while
+capturing and grey while paused, and its tooltip carries the live rate, packet
+count and alert total. Right-click for the same menu WinScope has: **Open
+dashboard**, **Pause capture** / **Resume capture**, **Start with Windows**
+(ticked while the logon task below is registered; click to add or remove it),
+**Show console** and **Quit**. A copy that isn't running as administrator
+(only possible from source, since the .exe asks at launch) also shows
+**Restart as administrator**, and its Start with Windows click asks for
+administrator rights for that one change (a UAC prompt) rather than
+restarting NetScope. Demo mode has no Start with Windows: it never changes
+anything on the machine.
 
 ### Starting at logon
+
+**Start with Windows** in the tray menu does all of this for you (and removes
+an old Run-key entry, so only one copy starts). By hand:
 
 1. **Put the exe somewhere permanent first** — `C:\Tools\NetScope\`, say. The
    task records this exact path, so moving the file afterwards breaks it.
@@ -1227,6 +1236,17 @@ names.
 ---
 
 ## Version history
+
+**1.55.0** — **Start with Windows is in the tray menu,** as it is in
+WinScope's: ticked while the logon task is registered, and one click adds or
+removes it. The menu now matches WinScope's item for item (Pause capture /
+Resume capture named for what it will do), and a copy running without
+administrator rights, which only happens from source, offers **Restart as
+administrator** as WinScope does. Both apps follow one rule: ask for
+administrator rights only for what needs them. NetScope's .exe still asks at
+launch, because capture can't work without them; WinScope's doesn't, because
+most of it can. Changing Start with Windows from a copy that isn't elevated
+asks for that one change (a UAC prompt) instead of restarting the app.
 
 **1.54.2** — **The dashboard's tab has an icon:** the tray icon's waveform on
 its dark tile, so a NetScope tab is easy to find among others. The Flows

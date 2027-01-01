@@ -664,6 +664,25 @@ which would put the new-program rule in baseline mode all session, so
 late arrivals are left out so the rule has something to fire on.
 `test_demo_isolation.py` runs a demo against an empty `LOCALAPPDATA`.
 
+**The tray menu is WinScope's, and elevation is asked for only where it
+is needed (1.55).** Rob asked for NetScope's tray to get WinScope's Start
+with Windows, and for both apps to handle elevation the same way, "whichever
+is a best practice". The rule both follow is least privilege: an app asks
+for administrator rights only for what can't work without them. So the
+manifests stay different on purpose: NetScope's .exe is `--uac-admin`
+(capture, blocking and process paths all need it; unelevated it is an empty
+window) and WinScope's is not (only the Security log needs it, hence its
+Restart as administrator). Everything else is one behaviour: the same menu
+items in the same order; Restart as administrator shown only when not
+elevated (for NetScope, a run from source); Start with Windows ticked from
+`task_status()` (a standard-user process can see the elevated task; tested
+live) and, when not elevated, switched by `run_elevated()` running this
+program's own `--install-task`/`--remove-task` hidden behind one UAC prompt
+instead of restarting the app; no Start with Windows in demo mode. Don't
+"unify" by making WinScope require administrator or NetScope start
+unelevated. `run_elevated` and `toggle_start_with_windows` are copies in the
+two repos: change both.
+
 **`C:\NetScope` is locked to administrators (2026-12-14).** The logon task
 starts `NetScopeTray.exe` from there elevated, with no prompt, at every
 sign-in. The folder had inherited `Authenticated Users: Modify` from `C:\`,

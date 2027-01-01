@@ -49,7 +49,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "1.54.2"
+VERSION = "1.55.0"
 
 # How many packets to keep in the live ring buffer.
 RING_SIZE = 20000
@@ -4185,6 +4185,21 @@ def _redirect_output_if_no_console():
         return None
 
 
+def relaunch_as_admin():
+    """Start an elevated copy with the same arguments (the tray's Restart as
+    administrator); True when it started, and then the caller quits. As
+    WinScope does it."""
+    if getattr(sys, "frozen", False):
+        exe, params = sys.executable, " ".join(f'"{a}"' for a in sys.argv[1:])
+    else:
+        exe = sys.executable
+        params = " ".join(f'"{a}"' for a in [os.path.abspath(sys.argv[0])] + sys.argv[1:])
+    try:
+        return ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 1) > 32
+    except Exception:
+        return False
+
+
 def main(argv=None):
     logfile = _redirect_output_if_no_console()
     ap = argparse.ArgumentParser(prog="NetScope", description=__doc__,
@@ -4617,8 +4632,13 @@ def main(argv=None):
                 else:
                     engine.start(engine.iface, engine.bpf)
 
+            # Restart as administrator only shows when this copy isn't
+            # elevated: never for the built .exe, whose manifest asks at
+            # launch (capture needs it), but for a run from source it can.
             icon = tray.Tray(url, on_quit=shutdown, on_toggle=toggle,
-                             status_fn=status)
+                             status_fn=status,
+                             on_elevate=None if is_admin() else relaunch_as_admin,
+                             autostart=not args.demo)
             try:
                 icon.run()
             except KeyboardInterrupt:

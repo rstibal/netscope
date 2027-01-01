@@ -9,9 +9,13 @@ running: the dashboard's waveform in blue while active, grey while stopped.
 An alert-colored and a throughput-animated version were both tried and
 dropped -- see git history if picking this up again.
 
-Autostart is a single HKCU Run entry. Per-user, no elevation, and removable
-from inside the app — nothing is written anywhere else and nothing is
-installed as a service.
+Start with Windows is an elevated logon task (see below), switched from the
+tray menu or with --install-task; the HKCU Run entry is a fallback for a
+build without the administrator manifest. The menu matches WinScope's item
+for item (1.55): both apps ask for administrator rights only for what needs
+them. NetScope's manifest asks at launch because capture does; WinScope's
+doesn't, and offers Restart as administrator. Either app, not elevated,
+elevates the Start with Windows switch alone (run_elevated), not itself.
 """
 
 from __future__ import annotations
@@ -479,6 +483,81 @@ def remove_task():
     return True, ""
 
 
+def task_exists():
+    """For the tray's Start with Windows tick: task_status() is cached, and
+    the menu asks each time it opens."""
+    return bool(task_status().get("exists"))
+
+
+def run_elevated(extra_args, timeout=120):
+    """
+    Run this program again as administrator with `extra_args`, hidden, and
+    wait for it: (started, exit_code). started is False when the UAC prompt
+    was declined. The tray uses it to switch Start with Windows without
+    restarting the whole app elevated: only the one action that needs
+    administrator rights gets them.
+    """
+    if os.name != "nt":
+        return False, None
+    from ctypes import wintypes
+
+    class SEI(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong),
+                    ("hwnd", wintypes.HWND), ("lpVerb", wintypes.LPCWSTR),
+                    ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+                    ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int),
+                    ("hInstApp", wintypes.HINSTANCE), ("lpIDList", ctypes.c_void_p),
+                    ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+                    ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE),
+                    ("hProcess", wintypes.HANDLE)]
+
+    if getattr(sys, "frozen", False):
+        exe, args = sys.executable, list(extra_args)
+    else:
+        exe, args = sys.executable, [os.path.abspath(sys.argv[0])] + list(extra_args)
+    SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NOASYNC, SW_HIDE = 0x40, 0x100, 0
+    sei = SEI(cbSize=ctypes.sizeof(SEI), fMask=SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+              lpVerb="runas", lpFile=exe,
+              lpParameters=" ".join(f'"{a}"' for a in args), nShow=SW_HIDE)
+    try:
+        if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)) or not sei.hProcess:
+            return False, None
+        k32 = ctypes.windll.kernel32
+        k32.WaitForSingleObject(sei.hProcess, int(timeout * 1000))
+        code = wintypes.DWORD()
+        k32.GetExitCodeProcess(sei.hProcess, ctypes.byref(code))
+        k32.CloseHandle(sei.hProcess)
+        return True, code.value
+    except Exception:
+        return False, None
+
+
+def toggle_start_with_windows(elevated):
+    """
+    Switch the logon task, from the tray: in this process when it is
+    elevated, otherwise through one elevated run of --install-task or
+    --remove-task. (ok, message); a declined UAC prompt is (True, "") and
+    changes nothing.
+    """
+    on = task_exists()
+    if elevated:
+        ok, msg = remove_task() if on else install_task()
+        if ok and not on:
+            disable_autostart()          # never both a task and a Run entry
+        return ok, msg
+    started, code = run_elevated(["--remove-task" if on else "--install-task"])
+    _status_cache["value"] = None
+    if not started:
+        return True, ""
+    if code != 0:
+        return False, ("Windows would not " + ("remove" if on else "create") +
+                       " the NetScope logon task. Run NetScope.exe --install-task "
+                       "from an administrator prompt to see why.")
+    if not on:
+        disable_autostart()
+    return True, ""
+
+
 def run_task_now():
     if os.name != "nt":
         return False, "Windows only"
@@ -518,10 +597,16 @@ def make_icon(state="idle", size=64):
 class Tray:
     """Wraps pystray so the rest of the app does not care whether it loaded."""
 
-    def __init__(self, url, on_quit, on_toggle=None, status_fn=None):
+    def __init__(self, url, on_quit, on_toggle=None, status_fn=None,
+                 on_elevate=None, autostart=True):
         self.url = url
         self.on_quit = on_quit
         self.on_toggle = on_toggle
+        # Given only when this copy is not elevated: starts an elevated one
+        # and returns True, then this one quits. WinScope's menu does the same.
+        self.on_elevate = on_elevate
+        # False in demo mode, which never touches this machine's real state.
+        self.autostart = autostart
         self.status_fn = status_fn or (lambda: {})
         self.icon = None
         self.state = "idle"
@@ -535,9 +620,29 @@ class Tray:
     def _toggle(self, *_):
         if self.on_toggle:
             self.on_toggle()
+            # Flip now, so the icon and the menu's Pause/Resume agree at once.
+            # Not by asking status_fn(): its rate is a delta since the last
+            # call, and _refresh() owns that (see _title).
+            self.state = "off" if self.state == "idle" else "idle"
+            if self.icon:
+                self.icon.icon = make_icon(self.state)
 
     def _console(self, *_):
         show_console()
+
+    def _autostart(self, *_):
+        # Off the menu's thread: a UAC prompt can sit there for a while.
+        def go():
+            ok, msg = toggle_start_with_windows(_is_admin())
+            if not ok:
+                fatal_message("NetScope", msg)
+            if self.icon:
+                self.icon.update_menu()
+        threading.Thread(target=go, daemon=True, name="tray-autostart").start()
+
+    def _elevate(self, *_):
+        if self.on_elevate and self.on_elevate():
+            self._quit()
 
     def _quit(self, *_):
         self._stop.set()
@@ -573,14 +678,22 @@ class Tray:
         """Blocks on the tray event loop. Must be called from the main thread."""
         if not TRAY_OK:
             return False
-        menu = pystray.Menu(
+        # The same items, in the same order, as WinScope's tray.
+        items = [
             pystray.MenuItem("Open dashboard", self._open, default=True),
-            pystray.MenuItem("Pause / resume capture", self._toggle),
-            pystray.MenuItem("Show console", self._console),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Quit", self._quit),
-        )
-        self.icon = pystray.Icon("netscope", make_icon("idle"), "NetScope", menu)
+            pystray.MenuItem(lambda _: "Resume capture" if self.state == "off"
+                             else "Pause capture", self._toggle),
+        ]
+        if self.autostart:
+            items.append(pystray.MenuItem("Start with Windows", self._autostart,
+                                          checked=lambda _: task_exists()))
+        if self.on_elevate:
+            items.append(pystray.MenuItem("Restart as administrator", self._elevate))
+        items += [pystray.MenuItem("Show console", self._console),
+                  pystray.Menu.SEPARATOR,
+                  pystray.MenuItem("Quit", self._quit)]
+        self.icon = pystray.Icon("netscope", make_icon("idle"), "NetScope",
+                                 pystray.Menu(*items))
         threading.Thread(target=self._refresh, daemon=True,
                          name="tray-refresh").start()
         self.icon.run()
